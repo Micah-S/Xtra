@@ -114,6 +114,8 @@ class ExoPlayerService : BasePlaybackService() {
     private var notificationManager: NotificationManager? = null
     private var artworkUri: String? = null
     private var cachedBitmap: Bitmap? = null
+    private var silenceCheckJob: Job? = null
+    private var nearLiveEdge = false
     private var bitmapLoadJob: Job? = null
     private var showStreamNotificationSeekbar = true
 
@@ -200,6 +202,7 @@ class ExoPlayerService : BasePlaybackService() {
                 }
 
                 override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                    updateSkipSilence()
                     updatePlaybackState()
                     updateMetadata()
                     updateNotification()
@@ -571,6 +574,7 @@ class ExoPlayerService : BasePlaybackService() {
                 }
 
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    updateSkipSilence()
                     updatePlaybackState()
                     if (isPlaying) {
                         if (savePositionTimer == null && type != STREAM) {
@@ -601,6 +605,7 @@ class ExoPlayerService : BasePlaybackService() {
                 }
 
                 override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+                    updateSkipSilence()
                     updatePlaybackState()
                 }
 
@@ -738,6 +743,32 @@ class ExoPlayerService : BasePlaybackService() {
         }
     }
 
+    fun updateSkipSilence() {
+        silenceCheckJob?.cancel()
+        silenceCheckJob = null
+        val player = player ?: return
+        val requested = type == VIDEO && prefs().getBoolean(C.PLAYER_SKIP_SILENCE, false)
+        val playlist = (player.currentManifest as? HlsManifest)?.mediaPlaylist
+        if (!requested || playlist == null || playlist.hasEndTag) {
+            nearLiveEdge = false
+            player.skipSilenceEnabled = requested
+            return
+        }
+        silenceCheckJob = lifecycleScope.launch {
+            do {
+                // Leave room for the next HLS segment without toggling on every playlist refresh.
+                val remaining = player.duration - player.currentPosition
+                nearLiveEdge = player.duration <= 0 || remaining <= STOP_SKIPPING_MS ||
+                        (nearLiveEdge && remaining < RESUME_SKIPPING_MS)
+                if (player.skipSilenceEnabled == nearLiveEdge) {
+                    player.skipSilenceEnabled = !nearLiveEdge
+                }
+                if (!player.isPlaying) break
+                delay(500L)
+            } while (true)
+        }
+    }
+
     private fun resetSpeedAtLiveEdge() {
         val player = player ?: return
         if (type != VIDEO || !player.playWhenReady || player.playbackParameters.speed <= 1f) return
@@ -751,7 +782,8 @@ class ExoPlayerService : BasePlaybackService() {
     private fun start(restorePauseState: Boolean) {
         lifecycleScope.launch {
             restorePlaybackState()
-            player?.skipSilenceEnabled = type == VIDEO && prefs().getBoolean(C.PLAYER_SKIP_SILENCE, false)
+            nearLiveEdge = false
+            updateSkipSilence()
             when (type) {
                 STREAM -> {
                     started = true
@@ -2813,6 +2845,8 @@ class ExoPlayerService : BasePlaybackService() {
         const val MULTIVARIANT_PLAYLIST_REGEX = "^usher\\.ttvnw\\.net$"
         const val MEDIA_PLAYLIST_REGEX = "^(?:[a-z0-9-]+\\.playlist\\.(?:live-video|ttvnw)\\.net|video-weaver\\.[a-z0-9-]+\\.hls\\.ttvnw\\.net)$"
 
+        private const val STOP_SKIPPING_MS = 15_000L
+        private const val RESUME_SKIPPING_MS = 30_000L
         private const val NOTIFICATION_ID = 1001
         private const val GROUP_KEY = "com.github.andreyasadchy.xtra.PLAYBACK_NOTIFICATIONS"
 

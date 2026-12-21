@@ -139,7 +139,7 @@ class PlayerSettingsDialog : BottomSheetDialogFragment() {
                 menuSkipSilence.isChecked = requireContext().prefs().getBoolean(C.PLAYER_SKIP_SILENCE, false)
                 menuSkipSilence.setOnCheckedChangeListener { _, enabled ->
                     requireContext().prefs().edit { putBoolean(C.PLAYER_SKIP_SILENCE, enabled) }
-                    exoFragment.setSkipSilence(enabled)
+                    exoFragment.updateSkipSilence()
                 }
             }
             if (type == BasePlaybackService.VIDEO) {
