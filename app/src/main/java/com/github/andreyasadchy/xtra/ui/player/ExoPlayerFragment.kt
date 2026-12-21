@@ -133,6 +133,7 @@ class ExoPlayerFragment : PlayerFragment() {
             }
 
             override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
+                (childFragmentManager.findFragmentByTag("closeOnPip") as? PlayerSettingsDialog)?.setSpeed(playbackParameters.speed.toString())
                 if (chatFragment?.context != null) { // TODO
                     chatFragment?.updateSpeed(playbackParameters.speed)
                 }

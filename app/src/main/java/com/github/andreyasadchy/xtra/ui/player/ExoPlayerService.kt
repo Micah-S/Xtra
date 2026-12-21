@@ -565,6 +565,7 @@ class ExoPlayerService : BasePlaybackService() {
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_BUFFERING) resetSpeedAtLiveEdge()
                     updatePlaybackState()
                     updateNotification()
                 }
@@ -734,6 +735,16 @@ class ExoPlayerService : BasePlaybackService() {
                 )
             }
             start(restorePauseState)
+        }
+    }
+
+    private fun resetSpeedAtLiveEdge() {
+        val player = player ?: return
+        if (type != VIDEO || !player.playWhenReady || player.playbackParameters.speed <= 1f) return
+        val playlist = (player.currentManifest as? HlsManifest)?.mediaPlaylist ?: return
+        // A growing VOD has no end tag. Allow for small timestamp gaps at the last segment.
+        if (!playlist.hasEndTag && player.duration > 0 && player.duration - player.currentPosition in 0L..1000L) {
+            player.setPlaybackSpeed(1f)
         }
     }
 
