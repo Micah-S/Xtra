@@ -59,7 +59,13 @@ jobs:
             --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD \
             --out "$apk" app-release-unsigned.apk
           "$tools/apksigner" verify --print-certs "$apk" > signer.txt
-          grep -Fx 'Signer #1 certificate SHA-256 digest: 9e995d5a22990495d7a8942afa52430ea4a9ffd487d168b7b80f2a6052fc4e0b' signer.txt
+          expected=9e995d5a22990495d7a8942afa52430ea4a9ffd487d168b7b80f2a6052fc4e0b
+          # Build Tools 37 labels signers by signature scheme instead of signer number.
+          actual=$(sed -n 's/^.* certificate SHA-256 digest: //p' signer.txt | sort -u)
+          if [[ "$actual" != "$expected" ]]; then
+            echo "::error::Unexpected Xtra Personal signing fingerprint: ${actual:-missing}"
+            exit 1
+          fi
           "$tools/aapt2" dump badging "$apk" > badging.txt
           code=$((122 + GITHUB_RUN_NUMBER))
           grep -F "package: name='com.github.andreyasadchy.xtra.personal' versionCode='$code'" badging.txt
