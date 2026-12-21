@@ -372,6 +372,10 @@ class ExoPlayerFragment : PlayerFragment() {
         playbackService?.seekToDefaultPosition()
     }
 
+    fun setSkipSilence(enabled: Boolean) {
+        playbackService?.player?.skipSilenceEnabled = enabled
+    }
+
     override fun setPlaybackSpeed(speed: Float) {
         playbackService?.player?.setPlaybackSpeed(speed)
     }

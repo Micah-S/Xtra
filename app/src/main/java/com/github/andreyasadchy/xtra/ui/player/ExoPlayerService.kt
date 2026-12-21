@@ -740,6 +740,7 @@ class ExoPlayerService : BasePlaybackService() {
     private fun start(restorePauseState: Boolean) {
         lifecycleScope.launch {
             restorePlaybackState()
+            player?.skipSilenceEnabled = type == VIDEO && prefs().getBoolean(C.PLAYER_SKIP_SILENCE, false)
             when (type) {
                 STREAM -> {
                     started = true

@@ -133,6 +133,15 @@ class PlayerSettingsDialog : BottomSheetDialogFragment() {
                     }
                 }
             }
+            val exoFragment = parentFragment as? ExoPlayerFragment
+            if (type == BasePlaybackService.VIDEO && exoFragment != null) {
+                menuSkipSilence.visibility = View.VISIBLE
+                menuSkipSilence.isChecked = requireContext().prefs().getBoolean(C.PLAYER_SKIP_SILENCE, false)
+                menuSkipSilence.setOnCheckedChangeListener { _, enabled ->
+                    requireContext().prefs().edit { putBoolean(C.PLAYER_SKIP_SILENCE, enabled) }
+                    exoFragment.setSkipSilence(enabled)
+                }
+            }
             if (type == BasePlaybackService.VIDEO) {
                 if (arguments.getBoolean(VOD_GAMES)) {
                     setVodGames()
