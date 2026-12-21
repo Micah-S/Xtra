@@ -12,36 +12,26 @@ kotlin {
 }
 
 android {
-    signingConfigs {
-        getByName("debug") {
-            keyAlias = "debug"
-            keyPassword = "123456"
-            storeFile = file("debug-keystore.jks")
-            storePassword = "123456"
-        }
-    }
     namespace = "com.github.andreyasadchy.xtra"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.github.andreyasadchy.xtra"
+        applicationId = "com.github.andreyasadchy.xtra.personal"
         minSdk = 24
         targetSdk = 37
-        versionCode = 121
-        versionName = "2.61.1"
+        versionCode = 122 + providers.environmentVariable("PERSONAL_BUILD_NUMBER").orElse("1").get().toInt()
+        versionName = "2.61.1.$versionCode"
     }
 
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-DEBUG"
-            signingConfig = signingConfigs.getByName("debug")
         }
         release {
             isShrinkResources = true
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")
         }
     }
     buildFeatures {

@@ -4,47 +4,71 @@ on:
   push:
     branches: [ master ]
 
+permissions:
+  contents: read
+
 jobs:
   build:
-    permissions:
-      contents: write
     runs-on: ubuntu-latest
     steps:
-    - name: Checkout sources
-      uses: actions/checkout@v7
-      with:
-        fetch-depth: 0
-        filter: blob:none
-    - name: Setup Java
-      uses: actions/setup-java@v6
-      with:
-        java-version: '21'
-        distribution: 'temurin'
-    - name: Setup Gradle
-      uses: gradle/actions/setup-gradle@v6
-      with:
-        cache-provider: 'basic'
-    - name: Build with Gradle
-      run: ./gradlew assembleRelease
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: 'basic'
+      - name: Build unsigned Xtra Personal APK
+        env:
+          PERSONAL_BUILD_NUMBER: ${{ github.run_number }}
+        run: ./gradlew :app:assembleRelease
+      - uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-apk
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
 
-    - name: Upload a Build Artifact
-      uses: actions/upload-artifact@v7
-      with:
-        name: apk
-        path: app/build/outputs/apk/release/*.apk
-
-    - name: Update tag
-      run: |
-        git tag -f latest
-        git push -f origin tag latest
-
-    - name: Delete release
-      continue-on-error: true
-      env:
-        GH_TOKEN: ${{ github.token }}
-      run: gh release delete latest -y
-
-    - name: Create release
-      env:
-        GH_TOKEN: ${{ github.token }}
-      run: gh release create latest --title "Latest" --latest=true app/build/outputs/apk/release/*.apk
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: unsigned-apk
+      - name: Sign and verify Xtra Personal
+        env:
+          KEYSTORE_BASE64: ${{ secrets.XTRA_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.XTRA_KEYSTORE_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          tools=$(dirname "$tools")
+          umask 077
+          key="$RUNNER_TEMP/personal.p12"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$key"
+          apk=Xtra-Personal.apk
+          "$tools/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias androiddebugkey \
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD \
+            --out "$apk" app-release-unsigned.apk
+          "$tools/apksigner" verify --print-certs "$apk" > signer.txt
+          grep -Fx 'Signer #1 certificate SHA-256 digest: 9e995d5a22990495d7a8942afa52430ea4a9ffd487d168b7b80f2a6052fc4e0b' signer.txt
+          "$tools/aapt2" dump badging "$apk" > badging.txt
+          code=$((122 + GITHUB_RUN_NUMBER))
+          grep -F "package: name='com.github.andreyasadchy.xtra.personal' versionCode='$code'" badging.txt
+          version=$(sed -n "s/^package: .*versionName='\([0-9.]*\)'.*/\1/p" badging.txt)
+          [[ "$version" == *."$code" ]]
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Publish versioned APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --latest --title "Xtra Personal $VERSION" Xtra-Personal.apk
