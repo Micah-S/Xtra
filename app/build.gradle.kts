@@ -20,7 +20,7 @@ android {
         minSdk = 24
         targetSdk = 37
         versionCode = 122 + providers.environmentVariable("PERSONAL_BUILD_NUMBER").orElse("1").get().toInt()
-        versionName = "2.61.1.$versionCode"
+        versionName = "2.61.2.$versionCode"
     }
 
     buildTypes {
